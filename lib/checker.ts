@@ -1,3 +1,4 @@
+import { listCondition } from "./rejection";
 import { codeBeside, currencyIn, isForeign } from "./currency";
 // The checker. The model proposes items; this code verifies each one against
 // the original request and may LOWER a status (Confirmed -> Unclear) or throw
@@ -741,11 +742,13 @@ export function checkProposals(proposed: Proposal[], ctx: CheckContext): CheckRe
     const ordered = numeric ? null : dropOrder(original.slice(bounds.start, range.start + named), original.slice(namedEnd, bounds.end));
     // "Scrap login if it costs extra" leaves login open.
     const onlyIf = ordered && /^\s*(?:(?:is left )?out(?: of (?:this|the|our|my) [\w-]+)?\s*)?,?\s*((?:if|unless|until)\b[^.!?;,\n]*)/i.exec(original.slice(namedEnd, bounds.end));
-    if (onlyIf) {
-      item.polarity = "include";
-      lower("tentative", `Check the condition ${q(onlyIf[1].trim())}`, "tentative");
+    const condition = onlyIf?.[1] ?? (ordered ? listCondition(original.slice(namedEnd, bounds.end)) : undefined);
+    const timeBoundRemoval = condition && /^until\b/i.test(condition) && item.polarity === "exclude";
+    if (condition) {
+      if (!timeBoundRemoval) item.polarity = "include";
+      lower("tentative", `Check the condition ${q(condition.trim())}`, "tentative");
     }
-    const exclusion = onlyIf ? null : list ? { text: "excluded list" } : contrast?.excluded ? { text: "nahi" } : limit?.negated ? null : ruling?.kind === "no" ? { text: ruling.text }
+    const exclusion = condition && !timeBoundRemoval ? null : list ? { text: "excluded list" } : contrast?.excluded ? { text: "nahi" } : limit?.negated ? null : ruling?.kind === "no" ? { text: ruling.text }
       : exclusionAround(numeric ? quantityPrefix(nearPre) : nearPre, quote, numeric ? quantitySuffix(clause.post) : clause.post) ?? ownWords ?? (ordered ? { text: ordered } : null);
     if (ruling?.kind === "later") lower("tentative", `listed under ${q(ruling.text)}`, "tentative");
     const before = original.slice(bounds.start, range.start).split(/[.!?\n]/).pop() ?? "";
